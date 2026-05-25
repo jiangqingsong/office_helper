@@ -1,0 +1,58 @@
+from typing import List, Optional
+from pydantic import BaseModel, ConfigDict
+
+
+class Section(BaseModel):
+    title: str
+    content: str
+
+
+class ResumeParseResult(BaseModel):
+    sections: List[Section] = []
+    raw_text: str
+    page_count: int = 0
+
+
+class ResumeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    filename: str
+    file_type: str
+    original_text: str
+    sections: List[Section] = []
+    page_count: int
+    created_at: str
+
+
+class JdCreateRequest(BaseModel):
+    raw_text: str
+    title: str = ""
+    company: str = ""
+    source_url: str = ""
+
+
+class JdResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    company: str
+    raw_text: str
+    source_url: str
+    created_at: str
+
+
+class AnalysisResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    resume_id: int
+    jd_id: int
+    match_score: float
+    match_items: List[dict] = []
+    gap_items: List[dict] = []
+    optimized_resume_text: str
+    suggestions: List[dict] = []
+    status: str
+    created_at: str
