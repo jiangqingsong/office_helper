@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from ..config import UPLOAD_DIR, ALLOWED_RESUME_TYPES, MAX_FILE_SIZE
 from ..database import get_db
-from ..models import Resume, JobDescription
+from ..models import Resume, JobDescription, User
 from ..schemas import ResumeResponse, JdCreateRequest, JdResponse
+from ..services.auth import get_current_user
 from ..services.pdf_parser import parse_pdf
 from ..services.docx_parser import parse_docx
 
@@ -16,7 +17,11 @@ router = APIRouter()
 
 
 @router.post("/upload/resume", response_model=ResumeResponse)
-async def upload_resume(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_resume(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     if file.content_type not in ALLOWED_RESUME_TYPES:
         raise HTTPException(status_code=400, detail="仅支持 PDF 或 DOCX 格式的文件")
 
@@ -37,6 +42,7 @@ async def upload_resume(file: UploadFile = File(...), db: Session = Depends(get_
         result = parse_docx(file_path)
 
     resume = Resume(
+        user_id=user.id,
         filename=file.filename or filename,
         file_type=ext,
         original_text=result["raw_text"],
@@ -59,11 +65,16 @@ async def upload_resume(file: UploadFile = File(...), db: Session = Depends(get_
 
 
 @router.post("/upload/jd", response_model=JdResponse)
-def upload_jd(body: JdCreateRequest, db: Session = Depends(get_db)):
+def upload_jd(
+    body: JdCreateRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     if not body.raw_text.strip():
         raise HTTPException(status_code=400, detail="职位描述不能为空")
 
     jd = JobDescription(
+        user_id=user.id,
         title=body.title or "",
         company=body.company or "",
         raw_text=body.raw_text,
@@ -84,8 +95,12 @@ def upload_jd(body: JdCreateRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/resume/{resume_id}", response_model=ResumeResponse)
-def get_resume(resume_id: int, db: Session = Depends(get_db)):
-    resume = db.query(Resume).filter(Resume.id == resume_id).first()
+def get_resume(
+    resume_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    resume = db.query(Resume).filter(Resume.id == resume_id, Resume.user_id == user.id).first()
     if not resume:
         raise HTTPException(status_code=404, detail="简历不存在")
     return ResumeResponse(
@@ -100,8 +115,12 @@ def get_resume(resume_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/jd/{jd_id}", response_model=JdResponse)
-def get_jd(jd_id: int, db: Session = Depends(get_db)):
-    jd = db.query(JobDescription).filter(JobDescription.id == jd_id).first()
+def get_jd(
+    jd_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    jd = db.query(JobDescription).filter(JobDescription.id == jd_id, JobDescription.user_id == user.id).first()
     if not jd:
         raise HTTPException(status_code=404, detail="职位描述不存在")
     return JdResponse(

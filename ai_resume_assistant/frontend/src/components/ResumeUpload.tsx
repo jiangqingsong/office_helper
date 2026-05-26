@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { apiFetch } from "@/lib/api";
 
 interface Section {
   title: string;
@@ -48,12 +49,7 @@ export default function ResumeUpload({
       try {
         const form = new FormData();
         form.append("file", file);
-        const res = await fetch("/api/upload/resume", { method: "POST", body: form });
-        if (!res.ok) {
-          const msg = await res.json();
-          throw new Error(msg.detail || "上传失败");
-        }
-        const data: ResumeData = await res.json();
+        const data = await apiFetch<ResumeData>("/upload/resume", { method: "POST", body: form });
         setPreview(data);
         onUploaded(data);
       } catch (e: any) {

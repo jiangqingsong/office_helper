@@ -14,4 +14,12 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_AUTH_TOKEN", os.getenv("ANTHROPIC_API_K
 ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "")
 CLAUDE_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 
+# JWT auth config
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-in-production")
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "14400"))  # 10 days
+
+# Credit config
+FREE_ANALYSIS_LIMIT = int(os.getenv("FREE_ANALYSIS_LIMIT", "1"))
+
 os.makedirs(UPLOAD_DIR, exist_ok=True)

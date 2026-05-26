@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { apiFetch } from "@/lib/api";
 
 interface AnalysisData {
   id: number;
@@ -45,19 +46,57 @@ function computeDiff(original: string, optimized: string) {
   return pairs;
 }
 
-export default function AnalysisResult({ data }: { data: AnalysisData }) {
+export default function AnalysisResult({
+  data,
+  onUpdate,
+}: {
+  data: AnalysisData;
+  onUpdate?: (optimizedResume: string) => void;
+}) {
   const [activeTab, setActiveTab] = useState<string>("概览");
   const [downloading, setDownloading] = useState<string>("");
+
+  // Editing state for optimized resume
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [savedText, setSavedText] = useState<string | null>(null);
+
+  const effectiveResume = savedText ?? data.optimized_resume;
+
+  const startEdit = () => {
+    setEditText(effectiveResume);
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setEditText("");
+    setEditing(false);
+  };
+
+  const saveEdit = async () => {
+    setSaving(true);
+    try {
+      await apiFetch(`/analysis/${data.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ optimized_resume: editText }),
+      });
+      setSavedText(editText);
+      setEditing(false);
+      onUpdate?.(editText);
+    } catch (e: any) {
+      alert(e.message || "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleExport = async (format: "pdf" | "docx") => {
     setDownloading(format);
     try {
-      const res = await fetch(`/api/export/${format}/${data.id}`);
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || "导出失败");
-      }
-      const blob = await res.blob();
+      const res = await apiFetch<Response>(`/export/${format}/${data.id}`);
+      const blob = await (res as unknown as Response).blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -88,8 +127,8 @@ export default function AnalysisResult({ data }: { data: AnalysisData }) {
   const score = data.match_score || 0;
   const hardGaps = data.gap_items?.filter((g) => g.类型 === "硬伤").length || 0;
   const fillableGaps = data.gap_items?.filter((g) => g.类型 === "可补").length || 0;
-  const diffPairs = data.original_resume && data.optimized_resume
-    ? computeDiff(data.original_resume, data.optimized_resume)
+  const diffPairs = data.original_resume && effectiveResume
+    ? computeDiff(data.original_resume, effectiveResume)
     : [];
 
   return (
@@ -366,12 +405,67 @@ export default function AnalysisResult({ data }: { data: AnalysisData }) {
           {/* Tab: 优化简历 */}
           {activeTab === "优化简历" && (
             <div className="animate-fade-in">
-              {data.optimized_resume ? (
-                <div className="max-h-[600px] overflow-y-auto">
-                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-6 shadow-inner">
-                    <pre className="text-sm text-slate-700 whitespace-pre-wrap font-sans leading-relaxed">
-                      {data.optimized_resume}
-                    </pre>
+              {effectiveResume ? (
+                <div>
+                  {/* Toolbar */}
+                  <div className="flex items-center justify-between mb-3">
+                    {savedText && (
+                      <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                        已保存
+                      </span>
+                    )}
+                    <div className="flex items-center gap-2 ml-auto">
+                      {editing ? (
+                        <>
+                          <button
+                            onClick={cancelEdit}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                          >
+                            取消
+                          </button>
+                          <button
+                            onClick={saveEdit}
+                            disabled={saving}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-500 hover:bg-indigo-600 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                          >
+                            {saving && <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+                            {saving ? "保存中..." : "保存修改"}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          onClick={startEdit}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors flex items-center gap-1.5"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                          编辑
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Content: editable or read-only */}
+                  <div className="max-h-[600px] overflow-y-auto">
+                    {editing ? (
+                      <textarea
+                        value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        className="w-full min-h-[400px] p-5 text-sm text-slate-700 font-sans leading-relaxed
+                          bg-white rounded-xl border-2 border-indigo-200 focus:border-indigo-400
+                          focus:ring-4 focus:ring-indigo-50 focus:outline-none resize-y"
+                      />
+                    ) : (
+                      <div className="bg-slate-50 rounded-xl border border-slate-200 p-6 shadow-inner">
+                        <pre className="text-sm text-slate-700 whitespace-pre-wrap font-sans leading-relaxed">
+                          {effectiveResume}
+                        </pre>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (

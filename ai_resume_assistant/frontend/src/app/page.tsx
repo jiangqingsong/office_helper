@@ -1,10 +1,14 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { apiFetch } from "@/lib/api";
 import ResumeUpload from "@/components/ResumeUpload";
 import JdInput from "@/components/JdInput";
 import ParsedContentView from "@/components/ParsedContentView";
 import AnalysisResult from "@/components/AnalysisResult";
+import HistoryList from "@/components/HistoryList";
 
 interface Section {
   title: string;
@@ -58,6 +62,15 @@ const PHASE_DESCRIPTIONS: Record<number, string> = {
 };
 
 export default function Home() {
+  const router = useRouter();
+  const { user, loading: authLoading, logout } = useAuth();
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.replace("/auth");
+    }
+  }, [user, authLoading, router]);
+
   const [resume, setResume] = useState<ResumeData | null>(null);
   const [jd, setJd] = useState<JdData | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -66,6 +79,27 @@ export default function Home() {
   const [pollStep, setPollStep] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [activeAnalysisId, setActiveAnalysisId] = useState<number | null>(null);
+
+  const loadHistoryAnalysis = async (id: number) => {
+    setResume(null);
+    setJd(null);
+    setAnalyzing(false);
+    setActiveAnalysisId(id);
+    try {
+      const data = await apiFetch<AnalysisData>(`/analysis/${id}`);
+      setAnalysis(data);
+    } catch {
+      // Ignore load errors
+    }
+  };
+
+  const handleNewAnalysis = () => {
+    setAnalysis(null);
+    setActiveAnalysisId(null);
+    setResume(null);
+    setJd(null);
+  };
 
   const startTimer = () => {
     setElapsed(0);
@@ -84,23 +118,22 @@ export default function Home() {
     startTimer();
 
     try {
-      const res = await fetch("/api/analyze", {
+      const { id } = await apiFetch<{ id: number }>("/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume_id: resume.id, jd_id: jd.id }),
       });
-      const { id } = await res.json();
 
       let result: AnalysisData | null = null;
       for (let i = 0; i < 300; i++) {
         await new Promise((r) => setTimeout(r, 2000));
         try {
-          const pollRes = await fetch(`/api/analysis/${id}`);
-          const data: AnalysisData = await pollRes.json();
+          const data = await apiFetch<AnalysisData>(`/analysis/${id}`);
           setPollProgress(data.progress || 0);
           setPollStep(data.step_description || "");
           if (data.status === "done" || data.status === "failed") {
             result = data;
+            if (data.status === "done") setActiveAnalysisId(data.id);
             break;
           }
         } catch {
@@ -134,20 +167,55 @@ export default function Home() {
 
   const inputReady = resume && jd;
 
+  // Show loading while auth state is being determined
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-slate-50 to-white">
+        <div className="w-8 h-8 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) return null; // Will redirect via useEffect
+
+  const freeRemaining = user.free_remaining;
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-50">
       {/* Header */}
       <header className="relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(255,255,255,0.1),transparent_50%)]" />
-        <div className="relative max-w-6xl mx-auto px-6 py-10">
+        <div className="relative max-w-6xl mx-auto px-6 py-6">
+          {/* Top bar: user info + logout */}
+          <div className="flex items-center justify-end gap-3 mb-4">
+            <div className="flex items-center gap-3 text-sm text-white/80">
+              <span className="text-white font-medium">{user.name || user.email}</span>
+              {freeRemaining > 0 ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/20 text-emerald-100 text-xs font-medium">
+                  剩余 {freeRemaining} 次免费
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/20 text-amber-100 text-xs font-medium">
+                  次数已用完
+                </span>
+              )}
+            </div>
+            <button
+              onClick={logout}
+              className="text-xs text-white/60 hover:text-white/90 transition-colors px-2.5 py-1 rounded-lg hover:bg-white/10"
+            >
+              退出
+            </button>
+          </div>
+
           <div className="flex items-center justify-between">
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center text-xl">
                   📄
                 </div>
-                <h1 className="text-2xl font-bold text-white tracking-tight">AI 简历助手</h1>
+                <h1 className="text-2xl font-bold text-white tracking-tight">超级智慧牛马助手</h1>
               </div>
               <p className="text-indigo-100 text-sm max-w-md">
                 上传简历，粘贴职位描述，AI 智能分析匹配度并生成优化方案
@@ -168,7 +236,7 @@ export default function Home() {
                 </span>
               ) : (
                 <span className="flex items-center gap-2">
-                  🚀 开始智能优化
+                  开始智能优化
                 </span>
               )}
             </button>
@@ -177,40 +245,49 @@ export default function Home() {
       </header>
 
       <main className="max-w-6xl mx-auto px-6 py-10">
-        {/* Step cards: upload + JD */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
-          {/* Step 1 */}
-          <div className={`relative rounded-2xl border-2 transition-all duration-300 animate-slide-up
-            ${resume ? "border-emerald-200 bg-white shadow-sm" : "border-dashed border-slate-300 bg-white/80 hover:border-indigo-300 hover:shadow-md"}`}>
-            <div className="absolute -top-3 left-6">
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold
-                ${resume ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                {resume ? "✓" : "1"} · 上传简历
-              </span>
-            </div>
-            <div className="pt-6 px-5 pb-5">
-              <ResumeUpload onUploaded={(data) => { setResume(data); setAnalysis(null); }} />
-            </div>
-          </div>
+        {/* History list */}
+        <HistoryList
+          onSelect={loadHistoryAnalysis}
+          activeId={activeAnalysisId}
+          onNewAnalysis={handleNewAnalysis}
+        />
 
-          {/* Step 2 */}
-          <div className={`relative rounded-2xl border-2 transition-all duration-300 animate-slide-up
-            ${jd ? "border-emerald-200 bg-white shadow-sm" : "border-dashed border-slate-300 bg-white/80 hover:border-indigo-300 hover:shadow-md"}`}
-            style={{ animationDelay: "0.1s" }}>
-            <div className="absolute -top-3 left-6">
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold
-                ${jd ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                {jd ? "✓" : "2"} · 粘贴职位描述
-              </span>
-            </div>
-            <div className="pt-6 px-5 pb-5">
-              <JdInput onSubmitted={(data) => { setJd(data); setAnalysis(null); }} />
-            </div>
-          </div>
-        </div>
+        {/* Step cards: upload + JD — hidden when viewing result */}
+        {!analysis && !analyzing && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
+              {/* Step 1 */}
+              <div className={`relative rounded-2xl border-2 transition-all duration-300 animate-slide-up
+                ${resume ? "border-emerald-200 bg-white shadow-sm" : "border-dashed border-slate-300 bg-white/80 hover:border-indigo-300 hover:shadow-md"}`}>
+                <div className="absolute -top-3 left-6">
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold
+                    ${resume ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                    {resume ? "✓" : "1"} · 上传简历
+                  </span>
+                </div>
+                <div className="pt-6 px-5 pb-5">
+                  <ResumeUpload onUploaded={(data) => { setResume(data); setAnalysis(null); }} />
+                </div>
+              </div>
 
-        {/* Parsed content preview */}
-        {inputReady && !analyzing && !analysis && (
+              {/* Step 2 */}
+              <div className={`relative rounded-2xl border-2 transition-all duration-300 animate-slide-up
+                ${jd ? "border-emerald-200 bg-white shadow-sm" : "border-dashed border-slate-300 bg-white/80 hover:border-indigo-300 hover:shadow-md"}`}
+                style={{ animationDelay: "0.1s" }}>
+                <div className="absolute -top-3 left-6">
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold
+                    ${jd ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                    {jd ? "✓" : "2"} · 粘贴职位描述
+                  </span>
+                </div>
+                <div className="pt-6 px-5 pb-5">
+                  <JdInput onSubmitted={(data) => { setJd(data); setAnalysis(null); }} />
+                </div>
+              </div>
+            </div>
+
+            {/* Parsed content preview */}
+            {inputReady && (
           <div className="mb-10 animate-slide-up">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center">
@@ -233,6 +310,8 @@ export default function Home() {
               )}
             </div>
           </div>
+            )}
+          </>
         )}
 
         {/* Progress during analysis */}
@@ -336,7 +415,10 @@ export default function Home() {
         {/* Analysis result */}
         {analysis && (
           <div className="animate-slide-up">
-            <AnalysisResult data={analysis} />
+            <AnalysisResult
+              data={analysis}
+              onUpdate={(text) => setAnalysis({ ...analysis, optimized_resume: text })}
+            />
           </div>
         )}
       </main>
@@ -344,7 +426,7 @@ export default function Home() {
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white/50 mt-20">
         <div className="max-w-6xl mx-auto px-6 py-6 text-center text-xs text-slate-400">
-          AI 简历助手 · 智能简历优化工具 · 数据仅在本地处理
+          超级智慧牛马助手 · 智能简历优化工具 · 数据仅在本地处理
         </div>
       </footer>
     </div>

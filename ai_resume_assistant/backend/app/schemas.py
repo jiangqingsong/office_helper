@@ -77,3 +77,43 @@ class AnalyzeResult(BaseModel):
     revisions: List[dict] = []
     suggestions: List[dict] = []
     error: str = ""
+
+
+# --- Auth schemas ---
+
+class UserRegisterRequest(BaseModel):
+    email: str
+    password: str
+    name: str = ""
+
+
+class UserLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class UserInfo(BaseModel):
+    id: int
+    email: str
+    name: str
+    free_remaining: int = 0
+
+
+class AuthResponse(BaseModel):
+    token: str
+    user: UserInfo
+
+
+# --- History & edit schemas ---
+
+class AnalysisListItem(BaseModel):
+    id: int
+    match_score: float
+    status: str
+    created_at: str
+    jd_title: str
+    resume_filename: str
+
+
+class UpdateAnalysisRequest(BaseModel):
+    optimized_resume: str

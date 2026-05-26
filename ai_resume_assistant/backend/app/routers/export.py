@@ -5,15 +5,16 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Analysis
+from ..models import Analysis, User
 from ..services.export_service import export_pdf, export_docx
+from ..services.auth import get_current_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _get_analysis(analysis_id: int, db: Session) -> Analysis:
-    analysis = db.query(Analysis).filter(Analysis.id == analysis_id).first()
+def _get_analysis(analysis_id: int, db: Session, user: User) -> Analysis:
+    analysis = db.query(Analysis).filter(Analysis.id == analysis_id, Analysis.user_id == user.id).first()
     if not analysis:
         raise HTTPException(status_code=404, detail="分析记录不存在")
     if analysis.status != "done":
@@ -24,8 +25,12 @@ def _get_analysis(analysis_id: int, db: Session) -> Analysis:
 
 
 @router.get("/export/pdf/{analysis_id}")
-def download_pdf(analysis_id: int, db: Session = Depends(get_db)):
-    analysis = _get_analysis(analysis_id, db)
+def download_pdf(
+    analysis_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    analysis = _get_analysis(analysis_id, db, user)
 
     try:
         pdf_bytes = export_pdf(analysis.optimized_resume_text, analysis.match_score)
@@ -42,8 +47,12 @@ def download_pdf(analysis_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/export/docx/{analysis_id}")
-def download_docx(analysis_id: int, db: Session = Depends(get_db)):
-    analysis = _get_analysis(analysis_id, db)
+def download_docx(
+    analysis_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    analysis = _get_analysis(analysis_id, db, user)
 
     try:
         docx_bytes = export_docx(analysis.optimized_resume_text, analysis.match_score)

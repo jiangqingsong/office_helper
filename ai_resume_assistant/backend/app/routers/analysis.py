@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal, get_db
-from ..models import Resume, JobDescription, Analysis
-from ..schemas import AnalyzeRequest, AnalyzeResult, AnalysisResponse
+from ..models import Resume, JobDescription, Analysis, User
+from ..schemas import AnalyzeRequest, AnalyzeResult, AnalysisListItem, UpdateAnalysisRequest
 from ..services.analyzer import run_analysis, STEP_DESCRIPTIONS
+from ..services.auth import get_current_user, ensure_credits, consume_credit
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -66,19 +67,27 @@ def _run_analysis_bg(analysis_id: int, resume_text: str, jd_text: str):
 
 
 @router.post("/analyze", response_model=AnalyzeResult)
-def analyze(body: AnalyzeRequest, db: Session = Depends(get_db)):
-    resume = db.query(Resume).filter(Resume.id == body.resume_id).first()
+def analyze(
+    body: AnalyzeRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    # Check credits before starting
+    ensure_credits(user, db)
+
+    resume = db.query(Resume).filter(Resume.id == body.resume_id, Resume.user_id == user.id).first()
     if not resume:
         raise HTTPException(status_code=404, detail="简历不存在")
 
-    jd = db.query(JobDescription).filter(JobDescription.id == body.jd_id).first()
+    jd = db.query(JobDescription).filter(JobDescription.id == body.jd_id, JobDescription.user_id == user.id).first()
     if not jd:
         raise HTTPException(status_code=404, detail="职位描述不存在")
 
-    logger.info("收到分析请求: resume_id=%d (%s), jd_id=%d (%s)",
-                resume.id, resume.filename, jd.id, jd.title or "无标题")
+    logger.info("收到分析请求: user_id=%d, resume_id=%d (%s), jd_id=%d (%s)",
+                user.id, resume.id, resume.filename, jd.id, jd.title or "无标题")
 
     analysis = Analysis(
+        user_id=user.id,
         resume_id=resume.id,
         jd_id=jd.id,
         status="processing",
@@ -87,6 +96,9 @@ def analyze(body: AnalyzeRequest, db: Session = Depends(get_db)):
     db.add(analysis)
     db.commit()
     db.refresh(analysis)
+
+    # Consume credit before starting background work
+    consume_credit(user, db)
 
     thread = threading.Thread(
         target=_run_analysis_bg,
@@ -104,8 +116,12 @@ def analyze(body: AnalyzeRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/analysis/{analysis_id}", response_model=AnalyzeResult)
-def get_analysis(analysis_id: int, db: Session = Depends(get_db)):
-    analysis = db.query(Analysis).filter(Analysis.id == analysis_id).first()
+def get_analysis(
+    analysis_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    analysis = db.query(Analysis).filter(Analysis.id == analysis_id, Analysis.user_id == user.id).first()
     if not analysis:
         raise HTTPException(status_code=404, detail="分析记录不存在")
 
@@ -134,3 +150,47 @@ def get_analysis(analysis_id: int, db: Session = Depends(get_db)):
         revisions=[],
         suggestions=json.loads(analysis.suggestions_json),
     )
+
+
+@router.get("/analyses", response_model=list[AnalysisListItem])
+def list_analyses(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    analyses = (
+        db.query(Analysis)
+        .filter(Analysis.user_id == user.id)
+        .order_by(Analysis.created_at.desc())
+        .all()
+    )
+    return [
+        AnalysisListItem(
+            id=a.id,
+            match_score=a.match_score or 0.0,
+            status=a.status,
+            created_at=a.created_at.isoformat() if a.created_at else "",
+            jd_title=a.job_description.title or "未命名职位",
+            resume_filename=a.resume.filename or "未知文件",
+        )
+        for a in analyses
+    ]
+
+
+@router.put("/analysis/{analysis_id}")
+def update_analysis(
+    analysis_id: int,
+    body: UpdateAnalysisRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    analysis = db.query(Analysis).filter(
+        Analysis.id == analysis_id, Analysis.user_id == user.id
+    ).first()
+    if not analysis:
+        raise HTTPException(status_code=404, detail="分析记录不存在")
+    if analysis.status != "done":
+        raise HTTPException(status_code=400, detail="分析尚未完成，无法编辑")
+
+    analysis.optimized_resume_text = body.optimized_resume
+    db.commit()
+    return {"ok": True}

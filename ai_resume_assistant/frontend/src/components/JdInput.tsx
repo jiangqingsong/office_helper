@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { apiFetch } from "@/lib/api";
 
 interface JdData {
   id: number;
@@ -27,16 +28,11 @@ export default function JdInput({
     setError("");
     setSubmitting(true);
     try {
-      const res = await fetch("/api/upload/jd", {
+      const data = await apiFetch<JdData>("/upload/jd", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ raw_text: text.trim() }),
       });
-      if (!res.ok) {
-        const msg = await res.json();
-        throw new Error(msg.detail || "提交失败");
-      }
-      const data: JdData = await res.json();
       onSubmitted(data);
     } catch (e: any) {
       setError(e.message || "提交失败，请重试");
