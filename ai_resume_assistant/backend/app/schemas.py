@@ -56,3 +56,23 @@ class AnalysisResponse(BaseModel):
     suggestions: List[dict] = []
     status: str
     created_at: str
+
+
+class AnalyzeRequest(BaseModel):
+    resume_id: int
+    jd_id: int
+
+
+class AnalyzeResult(BaseModel):
+    id: int
+    status: str
+    progress: int = 0
+    step_description: str = ""
+    match_score: float = 0.0
+    match_items: List[dict] = []
+    gap_items: List[dict] = []
+    summary: str = ""
+    optimized_resume: str = ""
+    revisions: List[dict] = []
+    suggestions: List[dict] = []
+    error: str = ""

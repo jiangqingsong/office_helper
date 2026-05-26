@@ -41,6 +41,7 @@ class Analysis(Base):
     optimized_resume_text = Column(Text, default="")
     suggestions_json = Column(Text, default="[]")
     status = Column(String(20), default="pending")
+    progress = Column(Integer, default=0)
 
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 

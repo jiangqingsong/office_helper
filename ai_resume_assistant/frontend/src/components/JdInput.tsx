@@ -45,25 +45,90 @@ export default function JdInput({
     }
   };
 
+  const handleClear = () => {
+    setText("");
+    setError("");
+  };
+
+  const charCount = text.length;
+  const charLimit = 8000;
+  const isOverLimit = charCount > charLimit;
+
   return (
     <div className="w-full">
-      <textarea
-        className="w-full h-64 border border-gray-300 rounded-xl p-4 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent"
-        placeholder="在此粘贴目标职位描述（JD）...&#10;&#10;例如：&#10;岗位名称：Python 后端开发工程师&#10;岗位职责：&#10;1. 负责后端服务的设计与开发&#10;2. ...&#10;&#10;任职要求：&#10;1. 3年以上 Python 开发经验&#10;2. ..."
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <div className="flex items-center justify-between mt-2">
-        <span className="text-gray-400 text-xs">{text.length} 字</span>
+      <div className="relative">
+        <textarea
+          className={`w-full h-52 rounded-xl p-4 text-sm resize-y transition-all duration-200
+            bg-white border outline-none
+            ${isOverLimit
+              ? "border-red-300 ring-2 ring-red-100"
+              : "border-slate-200 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50 hover:border-slate-300"}
+            placeholder:text-slate-400`}
+          placeholder={`在此粘贴目标职位描述（JD）...
+
+例如：
+岗位名称：Python 后端开发工程师
+岗位职责：
+1. 负责后端服务的设计与开发
+2. 参与系统架构设计...
+任职要求：
+1. 3年以上 Python 开发经验
+2. 熟悉 Django / FastAPI 框架...`}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+
+        {/* Clear button */}
+        {text.length > 0 && (
+          <button
+            onClick={(e) => { e.stopPropagation(); handleClear(); }}
+            className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200
+              flex items-center justify-center transition-colors"
+            title="清空内容"
+          >
+            <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between mt-3">
+        <div className="flex items-center gap-3">
+          <span className={`text-xs font-medium ${isOverLimit ? "text-red-500" : "text-slate-400"}`}>
+            {charCount} / {charLimit} 字
+          </span>
+          {isOverLimit && (
+            <span className="text-xs text-red-500">超出字数限制，请精简内容</span>
+          )}
+        </div>
         <button
-          className="px-5 py-2 bg-blue-500 text-white rounded-lg text-sm font-medium hover:bg-blue-600 disabled:opacity-40 transition-colors"
-          disabled={submitting || !text.trim()}
+          className="px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200
+            bg-indigo-500 text-white shadow-sm shadow-indigo-200
+            hover:bg-indigo-600 hover:shadow-md hover:shadow-indigo-200 hover:-translate-y-0.5
+            disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-sm"
+          disabled={submitting || !text.trim() || isOverLimit}
           onClick={handleSubmit}
         >
-          {submitting ? "提交中..." : "提交职位描述"}
+          {submitting ? (
+            <span className="flex items-center gap-2">
+              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              提交中...
+            </span>
+          ) : (
+            "提交职位描述"
+          )}
         </button>
       </div>
-      {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
+
+      {error && (
+        <div className="mt-3 px-4 py-2.5 bg-red-50 border border-red-100 rounded-xl flex items-center gap-2 animate-slide-down">
+          <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <p className="text-sm text-red-600">{error}</p>
+        </div>
+      )}
     </div>
   );
 }

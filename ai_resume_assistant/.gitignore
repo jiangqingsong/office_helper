@@ -5,6 +5,7 @@ backend/app/__pycache__/
 backend/app/routers/__pycache__/
 backend/app/services/__pycache__/
 backend/*.db
+backend/logs/
 frontend/.next/
 frontend/node_modules/
 .DS_Store
