@@ -9,16 +9,67 @@ interface AnalysisData {
   match_items: Array<{ 维度: string; JD要求: string; 候选人情况: string }>;
   gap_items: Array<{ 维度: string; JD要求: string; 候选人现状: string; 类型: string; 建议: string }>;
   summary: string;
+  original_resume: string;
   optimized_resume: string;
   revisions: Array<{ 原文: string; 修改后: string; 修改理由: string }>;
   suggestions: Array<{ priority: string; dimension: string; issue: string; advice: string }>;
   error: string;
 }
 
-const TABS = ["概览", "匹配详情", "优化简历", "修改记录"] as const;
+const TABS = ["概览", "匹配详情", "优化简历", "对比视图"] as const;
+
+function computeDiff(original: string, optimized: string) {
+  const origLines = original.split("\n").filter((l) => l.trim());
+  const optLines = optimized.split("\n").filter((l) => l.trim());
+
+  // Simple LCS-based paragraph alignment
+  const pairs: Array<{ orig?: string; opt?: string; type: "same" | "changed" | "added" | "removed" }> = [];
+  const maxLen = Math.max(origLines.length, optLines.length);
+
+  for (let i = 0; i < maxLen; i++) {
+    const o = origLines[i];
+    const n = optLines[i];
+    if (o && n) {
+      if (o.trim() === n.trim()) {
+        pairs.push({ orig: o, opt: n, type: "same" });
+      } else {
+        pairs.push({ orig: o, opt: n, type: "changed" });
+      }
+    } else if (o && !n) {
+      pairs.push({ orig: o, type: "removed" });
+    } else if (!o && n) {
+      pairs.push({ opt: n, type: "added" });
+    }
+  }
+
+  return pairs;
+}
 
 export default function AnalysisResult({ data }: { data: AnalysisData }) {
   const [activeTab, setActiveTab] = useState<string>("概览");
+  const [downloading, setDownloading] = useState<string>("");
+
+  const handleExport = async (format: "pdf" | "docx") => {
+    setDownloading(format);
+    try {
+      const res = await fetch(`/api/export/${format}/${data.id}`);
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "导出失败");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `optimized_resume.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      alert(e.message || "导出失败，请重试");
+    } finally {
+      setDownloading("");
+    }
+  };
 
   if (data.status === "failed") {
     return (
@@ -37,6 +88,9 @@ export default function AnalysisResult({ data }: { data: AnalysisData }) {
   const score = data.match_score || 0;
   const hardGaps = data.gap_items?.filter((g) => g.类型 === "硬伤").length || 0;
   const fillableGaps = data.gap_items?.filter((g) => g.类型 === "可补").length || 0;
+  const diffPairs = data.original_resume && data.optimized_resume
+    ? computeDiff(data.original_resume, data.optimized_resume)
+    : [];
 
   return (
     <div className="space-y-6">
@@ -99,27 +153,59 @@ export default function AnalysisResult({ data }: { data: AnalysisData }) {
           </div>
         </div>
 
-        {/* Breakdown */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-center">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-500">硬伤</span>
-              <span className="font-bold text-red-600">{hardGaps}</span>
-            </div>
-            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-red-400 rounded-full" style={{ width: `${data.gap_items?.length ? (hardGaps / data.gap_items.length) * 100 : 0}%` }} />
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-500">可补</span>
-              <span className="font-bold text-amber-600">{fillableGaps}</span>
-            </div>
-            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-amber-400 rounded-full" style={{ width: `${data.gap_items?.length ? (fillableGaps / data.gap_items.length) * 100 : 0}%` }} />
-            </div>
-          </div>
-          <p className="text-xs text-slate-400 mt-2">硬伤 vs 可补差距分布</p>
+        {/* Export buttons */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-center gap-3">
+          <button
+            onClick={() => handleExport("pdf")}
+            disabled={!!downloading}
+            className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold transition-all duration-200
+              bg-gradient-to-r from-indigo-500 to-violet-500 text-white shadow-sm shadow-indigo-200
+              hover:shadow-md hover:shadow-indigo-200 hover:-translate-y-0.5
+              disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
+          >
+            {downloading === "pdf" ? (
+              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+            )}
+            {downloading === "pdf" ? "导出中..." : "下载 PDF"}
+          </button>
+          <button
+            onClick={() => handleExport("docx")}
+            disabled={!!downloading}
+            className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold transition-all duration-200
+              bg-white border-2 border-slate-200 text-slate-700
+              hover:border-indigo-300 hover:text-indigo-600 hover:-translate-y-0.5
+              disabled:opacity-50 disabled:hover:translate-y-0 flex items-center justify-center gap-2"
+          >
+            {downloading === "docx" ? (
+              <span className="w-4 h-4 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin" />
+            ) : (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            )}
+            {downloading === "docx" ? "导出中..." : "下载 DOCX"}
+          </button>
         </div>
       </div>
+
+      {/* Gap breakdown bar */}
+      {(hardGaps > 0 || fillableGaps > 0) && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex items-center gap-4">
+          <span className="text-xs font-medium text-slate-500 shrink-0">差距分布</span>
+          <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden flex">
+            <div className="h-full bg-red-400 transition-all" style={{ width: `${data.gap_items?.length ? (hardGaps / data.gap_items.length) * 100 : 0}%` }} />
+            <div className="h-full bg-amber-400 transition-all" style={{ width: `${data.gap_items?.length ? (fillableGaps / data.gap_items.length) * 100 : 0}%` }} />
+          </div>
+          <div className="flex items-center gap-3 text-xs shrink-0">
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400" /> 硬伤 {hardGaps}</span>
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" /> 可补 {fillableGaps}</span>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -176,6 +262,30 @@ export default function AnalysisResult({ data }: { data: AnalysisData }) {
                   </div>
                 </div>
               )}
+
+              {/* Quick actions */}
+              <div className="flex items-center gap-3 pt-2">
+                <button
+                  onClick={() => handleExport("pdf")}
+                  disabled={!!downloading}
+                  className="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-500 text-white hover:bg-indigo-600 transition-colors disabled:opacity-50 flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  导出 PDF
+                </button>
+                <button
+                  onClick={() => handleExport("docx")}
+                  disabled={!!downloading}
+                  className="px-4 py-2 rounded-xl text-sm font-medium border-2 border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-colors disabled:opacity-50 flex items-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  导出 DOCX
+                </button>
+              </div>
             </div>
           )}
 
@@ -275,28 +385,44 @@ export default function AnalysisResult({ data }: { data: AnalysisData }) {
             </div>
           )}
 
-          {/* Tab: 修改记录 */}
-          {activeTab === "修改记录" && (
+          {/* Tab: 对比视图 */}
+          {activeTab === "对比视图" && (
             <div className="animate-fade-in">
-              {data.revisions?.length > 0 ? (
-                <div className="space-y-4 max-h-[600px] overflow-y-auto pr-1">
-                  {data.revisions.map((rev, i) => (
-                    <div key={i} className="p-4 bg-white border border-slate-200 rounded-xl">
-                      <div className="flex items-center gap-2 mb-3">
-                        <span className="w-6 h-6 rounded-full bg-purple-100 flex items-center justify-center text-xs font-medium text-purple-600">
-                          {i + 1}
-                        </span>
-                        <p className="text-xs text-purple-600 font-medium">修改理由：{rev.修改理由}</p>
+              {diffPairs.length > 0 ? (
+                <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                  {/* Legend */}
+                  <div className="flex items-center gap-4 text-xs text-slate-500 pb-2 border-b border-slate-100">
+                    <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-red-100 border border-red-200" /> 修改/删除</span>
+                    <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-100 border border-emerald-200" /> 新增/优化</span>
+                    <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-50 border border-slate-200" /> 未变</span>
+                  </div>
+                  {diffPairs.map((pair, i) => (
+                    <div key={i} className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      {/* Left: original */}
+                      <div className={`p-3 rounded-lg text-xs leading-relaxed border
+                        ${pair.type === "same"
+                          ? "bg-slate-50 border-slate-100 text-slate-500"
+                          : pair.type === "removed" || pair.type === "changed"
+                            ? "bg-red-50 border-red-100 text-slate-600"
+                            : "bg-slate-50/50 border-dashed border-slate-200 text-slate-300 italic"}`}>
+                        {pair.type === "added" ? (
+                          <span className="text-slate-400 italic">（新增内容）</span>
+                        ) : (
+                          <span>{pair.orig}</span>
+                        )}
                       </div>
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                        <div className="bg-red-50 rounded-lg p-3.5 border border-red-100">
-                          <p className="text-xs font-semibold text-red-500 mb-1.5 uppercase tracking-wider">修改前</p>
-                          <p className="text-xs text-slate-600 leading-relaxed">{rev.原文}</p>
-                        </div>
-                        <div className="bg-emerald-50 rounded-lg p-3.5 border border-emerald-100">
-                          <p className="text-xs font-semibold text-emerald-500 mb-1.5 uppercase tracking-wider">修改后</p>
-                          <p className="text-xs text-slate-600 leading-relaxed">{rev.修改后}</p>
-                        </div>
+                      {/* Right: optimized */}
+                      <div className={`p-3 rounded-lg text-xs leading-relaxed border
+                        ${pair.type === "same"
+                          ? "bg-slate-50 border-slate-100 text-slate-500"
+                          : pair.type === "added" || pair.type === "changed"
+                            ? "bg-emerald-50 border-emerald-100 text-slate-700"
+                            : "bg-slate-50/50 border-dashed border-slate-200 text-slate-300 italic"}`}>
+                        {pair.type === "removed" ? (
+                          <span className="text-slate-400 italic">（已删除）</span>
+                        ) : (
+                          <span>{pair.opt}</span>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -306,7 +432,7 @@ export default function AnalysisResult({ data }: { data: AnalysisData }) {
                   <svg className="w-12 h-12 text-slate-300 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                   </svg>
-                  <p className="text-sm text-slate-400">暂无修改记录</p>
+                  <p className="text-sm text-slate-400">暂无对比数据</p>
                 </div>
               )}
             </div>

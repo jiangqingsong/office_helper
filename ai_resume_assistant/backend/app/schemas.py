@@ -72,6 +72,7 @@ class AnalyzeResult(BaseModel):
     match_items: List[dict] = []
     gap_items: List[dict] = []
     summary: str = ""
+    original_resume: str = ""
     optimized_resume: str = ""
     revisions: List[dict] = []
     suggestions: List[dict] = []

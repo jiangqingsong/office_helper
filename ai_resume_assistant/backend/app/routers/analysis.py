@@ -129,6 +129,7 @@ def get_analysis(analysis_id: int, db: Session = Depends(get_db)):
         match_items=json.loads(analysis.match_items_json),
         gap_items=json.loads(analysis.gap_items_json),
         summary="",
+        original_resume=analysis.resume.original_text,
         optimized_resume=analysis.optimized_resume_text,
         revisions=[],
         suggestions=json.loads(analysis.suggestions_json),

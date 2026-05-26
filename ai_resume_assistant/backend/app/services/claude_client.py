@@ -40,8 +40,11 @@ def call_claude(system_prompt: str, user_message: str, max_tokens: int = 2048, m
 
             text = _get_text(response)
             if not text:
-                logger.warning("API returned empty response")
-                return {"error": True, "message": "API 返回了空响应"}
+                logger.warning("API returned empty response (attempt %d/%d)", attempt + 1, max_retries)
+                last_error = "API 返回了空响应"
+                if attempt < max_retries - 1:
+                    time.sleep(2 ** attempt)
+                continue
             logger.info("API response received, length=%d chars", len(text))
             result = _parse_json(text)
             if not isinstance(result, dict):
@@ -51,7 +54,12 @@ def call_claude(system_prompt: str, user_message: str, max_tokens: int = 2048, m
                     time.sleep(2 ** attempt)
                 continue
             if result.get("error"):
-                logger.warning("JSON parse failed, raw head=%s, tail=%s", text[:300], text[-200:])
+                logger.warning("JSON parse failed (attempt %d/%d), raw head=%s, tail=%s",
+                               attempt + 1, max_retries, text[:300], text[-200:])
+                last_error = result.get("message", "JSON解析失败")
+                if attempt < max_retries - 1:
+                    time.sleep(2 ** attempt)
+                continue
             return result
 
         except Exception as e:
@@ -93,8 +101,11 @@ def _repair_truncated_json(text: str, start: int) -> dict:
     in_string = False
     escape = False
     stack = []
+    last_non_whitespace = ""
 
     for ch in text[start:]:
+        if ch not in " \t\n\r":
+            last_non_whitespace = ch
         if escape:
             escape = False
             continue
@@ -120,6 +131,9 @@ def _repair_truncated_json(text: str, start: int) -> dict:
     suffix = ""
     if in_string:
         suffix += '"'
+    # If text ends after : or , (missing value), add placeholder empty string
+    if last_non_whitespace in (":", ","):
+        suffix += '""'
     for opener in reversed(stack):
         suffix += "}" if opener == "{" else "]"
 

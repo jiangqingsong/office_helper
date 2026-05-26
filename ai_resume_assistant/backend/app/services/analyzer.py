@@ -30,7 +30,7 @@ def run_analysis(resume_text: str, jd_text: str, on_progress: Optional[Callable]
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         f1 = pool.submit(call_claude, JD_ANALYSIS_SYSTEM, jd_text, max_tokens=2048)
-        f2 = pool.submit(call_claude, RESUME_ANALYSIS_SYSTEM, resume_text, max_tokens=2048)
+        f2 = pool.submit(call_claude, RESUME_ANALYSIS_SYSTEM, resume_text, max_tokens=4096)
         jd_analysis = f1.result()
         resume_analysis = f2.result()
 
@@ -50,7 +50,7 @@ def run_analysis(resume_text: str, jd_text: str, on_progress: Optional[Callable]
         "JD解构结果": jd_analysis,
         "简历分析结果": resume_analysis,
     }, ensure_ascii=False, indent=2)
-    match_result = call_claude(MATCH_ANALYSIS_SYSTEM, match_input, max_tokens=2048)
+    match_result = call_claude(MATCH_ANALYSIS_SYSTEM, match_input, max_tokens=4096)
     steps["match_result"] = match_result
     if match_result.get("error"):
         return {"status": "failed", "step": 2, "error": match_result.get("message", "匹配分析失败"), "steps": steps}

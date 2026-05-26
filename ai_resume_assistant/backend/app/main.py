@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import BASE_DIR
 from .database import engine, Base
-from .routers import upload, analysis
+from .routers import upload, analysis, export
 
 # File logging setup
 LOG_DIR = os.path.join(BASE_DIR, "logs")
@@ -48,6 +48,7 @@ app.add_middleware(
 
 app.include_router(upload.router, prefix="/api", tags=["upload"])
 app.include_router(analysis.router, prefix="/api", tags=["analysis"])
+app.include_router(export.router, prefix="/api", tags=["export"])
 
 
 @app.get("/api/health")

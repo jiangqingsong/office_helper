@@ -37,6 +37,7 @@ interface AnalysisData {
   match_items: Array<{ 维度: string; JD要求: string; 候选人情况: string }>;
   gap_items: Array<{ 维度: string; JD要求: string; 候选人现状: string; 类型: string; 建议: string }>;
   summary: string;
+  original_resume: string;
   optimized_resume: string;
   revisions: Array<{ 原文: string; 修改后: string; 修改理由: string }>;
   suggestions: Array<{ priority: string; dimension: string; issue: string; advice: string }>;
@@ -110,14 +111,14 @@ export default function Home() {
       setAnalysis(result || {
         id: 0, status: "failed", progress: 0, step_description: "",
         match_score: 0, match_items: [], gap_items: [],
-        summary: "", optimized_resume: "", revisions: [], suggestions: [],
+        summary: "", original_resume: "", optimized_resume: "", revisions: [], suggestions: [],
         error: "分析超时，请重试",
       });
     } catch (e: any) {
       setAnalysis({
         id: 0, status: "failed", progress: 0, step_description: "",
         match_score: 0, match_items: [], gap_items: [],
-        summary: "", optimized_resume: "", revisions: [], suggestions: [],
+        summary: "", original_resume: "", optimized_resume: "", revisions: [], suggestions: [],
         error: "网络请求失败，请检查服务是否正常",
       });
     } finally {

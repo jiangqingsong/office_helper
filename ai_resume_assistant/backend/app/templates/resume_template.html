@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  @page {
+    size: A4;
+    margin: 2.5cm;
+    @top-center {
+      content: "个人简历";
+      font-size: 10px;
+      color: #94a3b8;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    @bottom-center {
+      content: "AI 简历助手生成 · 匹配度 {{ match_score }}%";
+      font-size: 8px;
+      color: #cbd5e1;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+  }
+
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    font-size: 13px;
+    line-height: 1.8;
+    color: #334155;
+  }
+
+  h1 {
+    font-size: 18px;
+    color: #0f172a;
+    margin: 24px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid #6366f1;
+  }
+
+  h2 {
+    font-size: 15px;
+    color: #1e293b;
+    margin: 18px 0 10px;
+  }
+
+  h3 {
+    font-size: 14px;
+    color: #334155;
+    margin: 14px 0 8px;
+  }
+
+  ul {
+    margin: 4px 0;
+    padding-left: 20px;
+  }
+
+  li {
+    margin: 2px 0;
+  }
+
+  p {
+    margin: 4px 0;
+  }
+
+  b, strong {
+    color: #1e293b;
+  }
+</style>
+</head>
+<body>
+{{ content | safe }}
+</body>
+</html>
